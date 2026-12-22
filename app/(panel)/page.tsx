@@ -1,3 +1,4 @@
+import { exigirPagina } from "@/lib/auth-servidor";
 import { obtenerResumen } from "@/lib/repo";
 import { fechaHora } from "@/lib/formato";
 import BotonesDescarga from "./botones-descarga";
@@ -14,6 +15,7 @@ function Tarjeta({ titulo, valor }: { titulo: string; valor: number }) {
 }
 
 export default async function ResumenPage() {
+  await exigirPagina("qr");
   const { totales, clientes, lotes } = await obtenerResumen();
   const pendientes = totales.emitidas - totales.usadas;
 

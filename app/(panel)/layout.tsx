@@ -1,11 +1,12 @@
-import { exigirSesionPagina } from "@/lib/auth-servidor";
+import { exigirPagina } from "@/lib/auth-servidor";
 import Nav from "./nav";
 
 export default async function PanelLayout({ children }: { children: React.ReactNode }) {
-  await exigirSesionPagina();
+  // El layout sólo necesita saber quién es; cada página exige además su propio módulo.
+  const sesion = await exigirPagina();
   return (
     <>
-      <Nav />
+      <Nav nombre={sesion.nombre} rol={sesion.rol} />
       <main className="mx-auto w-full max-w-5xl flex-1 px-4 py-6">{children}</main>
     </>
   );

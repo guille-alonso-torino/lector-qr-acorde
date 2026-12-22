@@ -1,8 +1,6 @@
-import { COOKIE_SESION } from "@/lib/config";
-import { NextResponse } from "next/server";
+import { cerrarSesion } from "@/lib/auth-servidor";
 
 export async function POST() {
-  const res = NextResponse.json({ ok: true });
-  res.cookies.delete(COOKIE_SESION);
-  return res;
+  await cerrarSesion();
+  return Response.json({ ok: true });
 }

@@ -1,21 +1,32 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { cookieValida } from "@/lib/auth";
 import { COOKIE_SESION } from "@/lib/config";
+import { inicioDeRol, rutaPermitida } from "@/lib/permisos";
+import { leerToken } from "@/lib/sesion";
 
-const RUTAS_PUBLICAS = ["/login", "/api/login"];
+const RUTAS_PUBLICAS = ["/login", "/api/login", "/configurar", "/api/configurar"];
 
-export async function proxy(request: NextRequest) {
+// Primer filtro, sin consultar la base: firma de la cookie y permisos del rol.
+// Cada página y cada API vuelven a verificar la sesión contra la base.
+export function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl;
   if (RUTAS_PUBLICAS.includes(pathname)) return NextResponse.next();
 
-  const autenticado = await cookieValida(request.cookies.get(COOKIE_SESION)?.value);
-  if (autenticado) return NextResponse.next();
+  const esApi = pathname.startsWith("/api/");
+  const token = leerToken(request.cookies.get(COOKIE_SESION)?.value);
 
-  if (pathname.startsWith("/api/")) {
-    return NextResponse.json({ error: "No autorizado" }, { status: 401 });
+  if (!token) {
+    return esApi
+      ? NextResponse.json({ error: "No autorizado" }, { status: 401 })
+      : NextResponse.redirect(new URL("/login", request.url));
   }
-  const url = new URL("/login", request.url);
-  return NextResponse.redirect(url);
+
+  if (!rutaPermitida(token.rol, pathname)) {
+    return esApi
+      ? NextResponse.json({ error: "No tenés permiso para esta acción." }, { status: 403 })
+      : NextResponse.redirect(new URL(inicioDeRol(token.rol), request.url));
+  }
+
+  return NextResponse.next();
 }
 
 export const config = {

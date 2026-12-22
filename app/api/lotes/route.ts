@@ -1,9 +1,9 @@
-import { exigirSesion } from "@/lib/auth";
+import { exigirApi } from "@/lib/auth-servidor";
 import { crearLote, ErrorValidacion } from "@/lib/repo";
 
 export async function POST(request: Request) {
-  const noAuth = await exigirSesion(request);
-  if (noAuth) return noAuth;
+  const sesion = await exigirApi("qr");
+  if (sesion instanceof Response) return sesion;
 
   const body = await request.json().catch(() => ({}));
   try {

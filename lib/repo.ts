@@ -2,6 +2,9 @@ import "server-only";
 import { randomBytes } from "node:crypto";
 import { query } from "./db";
 import { MAX_POR_LOTE } from "./config";
+import { ErrorValidacion } from "./errores";
+
+export { ErrorValidacion };
 
 export type Entrada = { id: number; token: string };
 export type LoteConEntradas = {
@@ -162,5 +165,3 @@ export async function obtenerResumen(): Promise<Resumen> {
     })),
   };
 }
-
-export class ErrorValidacion extends Error {}

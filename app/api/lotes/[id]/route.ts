@@ -1,9 +1,9 @@
-import { exigirSesion } from "@/lib/auth";
+import { exigirApi } from "@/lib/auth-servidor";
 import { obtenerLote } from "@/lib/repo";
 
-export async function GET(request: Request, ctx: { params: Promise<{ id: string }> }) {
-  const noAuth = await exigirSesion(request);
-  if (noAuth) return noAuth;
+export async function GET(_request: Request, ctx: { params: Promise<{ id: string }> }) {
+  const sesion = await exigirApi("qr");
+  if (sesion instanceof Response) return sesion;
 
   const id = Number((await ctx.params).id);
   if (!Number.isInteger(id)) return Response.json({ error: "Lote inválido" }, { status: 400 });

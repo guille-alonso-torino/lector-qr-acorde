@@ -24,6 +24,16 @@ const ESQUEMA = [
      creado_en TIMESTAMPTZ NOT NULL DEFAULT now()
    )`,
   `CREATE INDEX IF NOT EXISTS entradas_lote_idx ON entradas(lote_id)`,
+  `CREATE TABLE IF NOT EXISTS usuarios (
+     id SERIAL PRIMARY KEY,
+     usuario TEXT NOT NULL UNIQUE,
+     nombre TEXT NOT NULL,
+     clave_hash TEXT NOT NULL,
+     rol TEXT NOT NULL CHECK (rol IN ('administrador', 'secretario', 'asistente')),
+     activo BOOLEAN NOT NULL DEFAULT true,
+     sesion_version INTEGER NOT NULL DEFAULT 1,
+     creado_en TIMESTAMPTZ NOT NULL DEFAULT now()
+   )`,
 ];
 
 const g = globalThis as unknown as { __dbListo?: Promise<Ejecutor> };
@@ -39,10 +49,13 @@ async function crearEjecutor(): Promise<Ejecutor> {
     throw new Error("Falta la variable DATABASE_URL (conectá Neon desde Storage en Vercel).");
   }
   // Desarrollo local sin Neon: Postgres embebido persistido en ./.data
+  // (PGLITE_DIR permite usar otra carpeta, por ejemplo para pruebas).
   const { PGlite } = await import("@electric-sql/pglite");
   const { mkdirSync } = await import("node:fs");
-  mkdirSync("./.data", { recursive: true });
-  const db = new PGlite("./.data/pglite");
+  const { dirname } = await import("node:path");
+  const carpeta = process.env.PGLITE_DIR || "./.data/pglite";
+  mkdirSync(dirname(carpeta), { recursive: true });
+  const db = new PGlite(carpeta);
   return async (q, p = []) => (await db.query<Fila>(q, p)).rows;
 }
 
