@@ -135,6 +135,11 @@ export default async function FichaAlumnoPage({ params }: { params: Promise<{ id
               <li key={i.id} className="space-y-1 p-3">
                 <p>
                   <span className={i.tipo === "inscripcion" ? "text-green-400" : "text-zinc-300"}>{titulo(i)}</span>
+                  {i.condicion && (
+                    <span className={`ml-2 rounded px-1.5 py-0.5 text-xs ${i.condicion === "renueva" ? "bg-sky-500/15 text-sky-300" : "bg-emerald-500/15 text-emerald-300"}`}>
+                      {i.condicion === "renueva" ? (i.continua ? "Renueva · continúa" : "Renueva · cambia") : "Nuevo"}
+                    </span>
+                  )}
                   {i.edad !== null && <span className="text-zinc-500"> · {i.edad} años</span>}
                   <span className="text-zinc-500"> · {fechaHora(i.fecha)}</span>
                 </p>

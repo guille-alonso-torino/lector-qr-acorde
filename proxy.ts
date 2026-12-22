@@ -3,7 +3,18 @@ import { COOKIE_SESION } from "@/lib/config";
 import { inicioDeRol, rutaPermitida } from "@/lib/permisos";
 import { leerToken } from "@/lib/sesion";
 
-const RUTAS_PUBLICAS = ["/login", "/api/login", "/configurar", "/api/configurar"];
+const RUTAS_PUBLICAS = [
+  "/login",
+  "/api/login",
+  "/configurar",
+  "/api/configurar",
+  // Formulario público de preinscripción
+  "/inscripcion",
+  "/inscripcion/formulario",
+  "/inscripcion/gracias",
+  "/api/inscripcion",
+  "/api/inscripcion/anterior",
+];
 
 // Primer filtro, sin consultar la base: firma de la cookie y permisos del rol.
 // Cada página y cada API vuelven a verificar la sesión contra la base.
@@ -31,5 +42,5 @@ export function proxy(request: NextRequest) {
 
 export const config = {
   // Todo pasa por la verificación excepto los archivos estáticos de Next y los recursos públicos.
-  matcher: ["/((?!_next/static|_next/image|favicon.ico|logo.png|logo-blanco.png).*)"],
+  matcher: ["/((?!_next/static|_next/image|favicon.ico|logo.png|logo-blanco.png|publico/).*)"],
 };

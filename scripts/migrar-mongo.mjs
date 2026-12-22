@@ -19,7 +19,7 @@ import { existsSync, mkdirSync } from "node:fs";
 import { dirname } from "node:path";
 import { MongoClient } from "mongodb";
 import { ESQUEMA } from "../lib/esquema.mjs";
-import { apellidosCompatibles, clave, compararNombres, limpiar, nombrePropio } from "../lib/normalizar.mjs";
+import { apellidosCompatibles, clave, compararNombres, limpiar, nombrePropio, telefonoCanonico } from "../lib/normalizar.mjs";
 
 if (existsSync(".env.local")) process.loadEnvFile(".env.local");
 const APLICAR = process.argv.includes("--aplicar");
@@ -34,18 +34,7 @@ const BASE_MONGO = process.env.MONGO_DB || "acordedb";
 
 // ---------------------------------------------------------------- normalización
 
-/** Lleva un teléfono argentino a 10 dígitos (característica + número) cuando se puede. */
-function telefono(s) {
-  let d = String(s ?? "").replace(/\D/g, "");
-  if (d.startsWith("54") && d.length >= 12) d = d.slice(2);
-  if (d.startsWith("9") && d.length === 11) d = d.slice(1);
-  if (d.startsWith("0")) d = d.slice(1);
-  if (d.length === 12 && d.slice(3, 5) === "15") d = d.slice(0, 3) + d.slice(5);
-  if (d.length === 12 && d.slice(4, 6) === "15") d = d.slice(0, 4) + d.slice(6);
-  if (d.length === 9 && d.startsWith("15")) d = "381" + d.slice(2);
-  if (d.length === 7) d = "381" + d;
-  return d;
-}
+const telefono = telefonoCanonico;
 
 const DIAS = { lunes: "Lunes", martes: "Martes", miercoles: "Miércoles", jueves: "Jueves", viernes: "Viernes", sabado: "Sábado" };
 const dia = (s) => DIAS[clave(s)] ?? limpiar(s);

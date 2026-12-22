@@ -15,6 +15,11 @@ function Inscripcion({ i }: { i: InscripcionAlumno }) {
       <span className={i.tipo === "inscripcion" ? "text-green-400" : "text-zinc-400"}>
         {i.tipo === "inscripcion" ? "Inscripción" : "Preinscripción"} {i.ciclo}
       </span>
+      {i.condicion && (
+        <span className={`ml-2 rounded px-1.5 py-0.5 text-xs ${i.condicion === "renueva" ? "bg-sky-500/15 text-sky-300" : "bg-emerald-500/15 text-emerald-300"}`}>
+          {i.condicion === "renueva" ? (i.continua ? "Renueva · continúa" : "Renueva · cambia") : "Nuevo"}
+        </span>
+      )}
       {i.edad !== null && <span className="text-zinc-500"> · {i.edad} años</span>}
       {clases.length > 0 && <span> · {clases.join(", ")}</span>}
       {i.comentario && <p className="text-xs text-zinc-500">“{i.comentario}”</p>}
@@ -28,11 +33,12 @@ export default async function AlumnosPage({ searchParams }: { searchParams: Prom
   const busqueda = uno(sp.q).trim().slice(0, 80);
   const ciclo = /^\d{4}$/.test(uno(sp.ciclo)) ? Number(uno(sp.ciclo)) : null;
   const soloRevisar = uno(sp.revisar) === "1";
+  const condicion = uno(sp.condicion) === "renueva" ? "renueva" : uno(sp.condicion) === "nuevo" ? "nuevo" : null;
   const pagina = /^\d{1,4}$/.test(uno(sp.pagina)) ? Number(uno(sp.pagina)) : 1;
 
   const [resumen, { alumnos, total }] = await Promise.all([
     resumenAlumnos(),
-    listarAlumnos({ busqueda, ciclo, soloRevisar, pagina }),
+    listarAlumnos({ busqueda, ciclo, condicion, soloRevisar, pagina }),
   ]);
   const paginas = Math.max(1, Math.ceil(total / ALUMNOS_POR_PAGINA));
 
@@ -40,6 +46,7 @@ export default async function AlumnosPage({ searchParams }: { searchParams: Prom
     const q = new URLSearchParams();
     if (busqueda) q.set("q", busqueda);
     if (ciclo) q.set("ciclo", String(ciclo));
+    if (condicion) q.set("condicion", condicion);
     if (soloRevisar) q.set("revisar", "1");
     if (p > 1) q.set("pagina", String(p));
     const s = q.toString();
@@ -83,12 +90,17 @@ export default async function AlumnosPage({ searchParams }: { searchParams: Prom
             </option>
           ))}
         </select>
+        <select name="condicion" defaultValue={condicion ?? ""} className="rounded-md border border-zinc-700 bg-zinc-900 px-2 py-2">
+          <option value="">Renuevan y nuevos</option>
+          <option value="renueva">Solo los que renuevan</option>
+          <option value="nuevo">Solo los nuevos</option>
+        </select>
         <label className="flex items-center gap-2 text-zinc-300">
           <input type="checkbox" name="revisar" value="1" defaultChecked={soloRevisar} />
           Solo para revisar
         </label>
         <button className="rounded-md bg-zinc-100 px-4 py-2 font-medium text-zinc-900 hover:bg-white">Buscar</button>
-        {(busqueda || ciclo || soloRevisar) && (
+        {(busqueda || ciclo || condicion || soloRevisar) && (
           <Link href="/alumnos" className="text-zinc-400 underline-offset-2 hover:underline">
             Limpiar
           </Link>

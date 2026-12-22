@@ -62,6 +62,8 @@ async function Alumnos() {
                   <th className="px-3 py-2 text-right font-medium">Alumnos</th>
                   <th className="px-3 py-2 text-right font-medium">Preinscripciones</th>
                   <th className="px-3 py-2 text-right font-medium">Inscripciones</th>
+                  <th className="px-3 py-2 text-right font-medium">Renuevan</th>
+                  <th className="px-3 py-2 text-right font-medium">Nuevos</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-zinc-800">
@@ -75,6 +77,24 @@ async function Alumnos() {
                     <td className="px-3 py-2 text-right tabular-nums">{c.alumnos}</td>
                     <td className="px-3 py-2 text-right tabular-nums">{c.preinscripciones}</td>
                     <td className="px-3 py-2 text-right tabular-nums">{c.inscripciones}</td>
+                    <td className="px-3 py-2 text-right tabular-nums">
+                      {c.renuevan + c.nuevos > 0 ? (
+                        <Link href={`/alumnos?ciclo=${c.ciclo}&condicion=renueva`} className="underline-offset-2 hover:underline">
+                          {c.renuevan}
+                        </Link>
+                      ) : (
+                        <span className="text-zinc-600">—</span>
+                      )}
+                    </td>
+                    <td className="px-3 py-2 text-right tabular-nums">
+                      {c.renuevan + c.nuevos > 0 ? (
+                        <Link href={`/alumnos?ciclo=${c.ciclo}&condicion=nuevo`} className="underline-offset-2 hover:underline">
+                          {c.nuevos}
+                        </Link>
+                      ) : (
+                        <span className="text-zinc-600">—</span>
+                      )}
+                    </td>
                   </tr>
                 ))}
               </tbody>

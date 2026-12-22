@@ -8,3 +8,13 @@ body {
   background: #09090b;
   color: #f4f4f5;
 }
+
+/* Pantallas públicas (formulario de preinscripción): tema claro. */
+html:has(.tema-publico) {
+  color-scheme: light;
+}
+
+body:has(.tema-publico) {
+  background: #ffffff;
+  color: #2c3e50;
+}

@@ -14,8 +14,12 @@ export type InscripcionAlumno = {
   edad: number | null;
   fecha: string;
   comentario: string | null;
-  /** Nombre del alumno tal como se escribió en ese formulario (si vino de la migración). */
+  /** Nombre del alumno tal como se escribió en ese formulario. */
   nombreFormulario: string | null;
+  /** Formulario público: si dijo que ya era miembro (renueva) o no (nuevo). NULL en lo migrado. */
+  condicion: Condicion | null;
+  /** Si renueva: true = sigue con las mismas disciplinas, false = eligió otras. */
+  continua: boolean | null;
   clases: ClaseElegida[];
 };
 
@@ -38,7 +42,14 @@ export type AlumnoListado = {
 export type Relacion = "mismo_nombre" | "nombre_parecido" | "hermano";
 export type AlumnoRelacionado = AlumnoListado & { relacion: Relacion };
 
-export type FiltroAlumnos = { busqueda?: string; ciclo?: number | null; soloRevisar?: boolean; pagina?: number };
+export type Condicion = "renueva" | "nuevo";
+export type FiltroAlumnos = {
+  busqueda?: string;
+  ciclo?: number | null;
+  condicion?: Condicion | null;
+  soloRevisar?: boolean;
+  pagina?: number;
+};
 
 // Para comparar sin distinguir tildes ni mayúsculas, igual en SQL y en JS.
 const SIN_TILDES_SQL = (expr: string) => `translate(lower(${expr}), 'áéíóúüñÁÉÍÓÚÜÑ', 'aeiouunaeiouun')`;
@@ -78,12 +89,15 @@ async function cargarAlumnos(ids: number[]): Promise<AlumnoListado[]> {
       comentario: string | null;
       orig_nombre: string | null;
       orig_apellido: string | null;
+      condicion: Condicion | null;
+      continua: boolean | null;
       disciplina: string | null;
       dia: string | null;
       horario: string | null;
     }>(
       `SELECT i.alumno_id, i.id, i.ciclo, i.tipo, i.edad, i.fecha, i.comentario,
               i.original->>'nombre' AS orig_nombre, i.original->>'apellido' AS orig_apellido,
+              i.condicion, i.continua,
               c.disciplina, c.dia, c.horario
          FROM inscripciones i
          LEFT JOIN inscripcion_clases c ON c.inscripcion_id = i.id
@@ -107,6 +121,8 @@ async function cargarAlumnos(ids: number[]): Promise<AlumnoListado[]> {
         fecha: new Date(d.fecha).toISOString(),
         comentario: d.comentario,
         nombreFormulario,
+        condicion: d.condicion,
+        continua: d.continua,
         clases: [],
       };
       porId.set(d.id, ins);
@@ -149,11 +165,15 @@ export async function listarAlumnos(filtro: FiltroAlumnos = {}) {
        FROM alumnos a
        JOIN responsables r ON r.id = a.responsable_id
       WHERE NOT EXISTS (SELECT 1 FROM unnest($1::text[]) AS p WHERE ${texto} NOT LIKE p)
-        AND ($2::int IS NULL OR EXISTS (SELECT 1 FROM inscripciones i WHERE i.alumno_id = a.id AND i.ciclo = $2::int))
+        AND (($2::int IS NULL AND $6::text IS NULL) OR EXISTS (
+              SELECT 1 FROM inscripciones i
+               WHERE i.alumno_id = a.id
+                 AND ($2::int IS NULL OR i.ciclo = $2::int)
+                 AND ($6::text IS NULL OR i.condicion = $6::text)))
         AND (NOT $3::boolean OR a.revisar IS NOT NULL)
       ORDER BY ${SIN_TILDES_SQL("a.apellido")}, ${SIN_TILDES_SQL("a.nombre")}, a.id
       LIMIT $4::int OFFSET $5::int`,
-    [palabras, filtro.ciclo ?? null, !!filtro.soloRevisar, ALUMNOS_POR_PAGINA, (pagina - 1) * ALUMNOS_POR_PAGINA],
+    [palabras, filtro.ciclo ?? null, !!filtro.soloRevisar, ALUMNOS_POR_PAGINA, (pagina - 1) * ALUMNOS_POR_PAGINA, filtro.condicion ?? null],
   );
   const alumnos = await cargarAlumnos(filas.map((f) => f.id));
   return { alumnos, total: filas[0]?.total ?? 0, pagina };
@@ -171,11 +191,13 @@ export async function resumenAlumnos() {
 
 /** Cuántos alumnos y formularios hay en cada ciclo, del más reciente al más viejo. */
 export async function inscripcionesPorCiclo() {
-  return query<{ ciclo: number; alumnos: number; preinscripciones: number; inscripciones: number }>(
+  return query<{ ciclo: number; alumnos: number; preinscripciones: number; inscripciones: number; renuevan: number; nuevos: number }>(
     `SELECT ciclo,
             COUNT(DISTINCT alumno_id)::int AS alumnos,
             (COUNT(*) FILTER (WHERE tipo = 'preinscripcion'))::int AS preinscripciones,
-            (COUNT(*) FILTER (WHERE tipo = 'inscripcion'))::int AS inscripciones
+            (COUNT(*) FILTER (WHERE tipo = 'inscripcion'))::int AS inscripciones,
+            (COUNT(DISTINCT alumno_id) FILTER (WHERE condicion = 'renueva'))::int AS renuevan,
+            (COUNT(DISTINCT alumno_id) FILTER (WHERE condicion = 'nuevo'))::int AS nuevos
        FROM inscripciones
       GROUP BY ciclo
       ORDER BY ciclo DESC`,
