@@ -2,11 +2,11 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { ETIQUETA_ROL, MENU, puede, type Rol } from "@/lib/permisos";
+import { dentroDe, ETIQUETA_ROL, MENU, puede, type Rol } from "@/lib/permisos";
 
 export default function Nav({ nombre, rol }: { nombre: string; rol: Rol }) {
   const path = usePathname();
-  const links = MENU.filter((m) => puede(rol, m.modulo));
+  const links = MENU.filter((m) => m.modulo === null || puede(rol, m.modulo));
 
   async function salir() {
     await fetch("/api/logout", { method: "POST" });
@@ -22,7 +22,7 @@ export default function Nav({ nombre, rol }: { nombre: string; rol: Rol }) {
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img src="/logo-blanco.png" alt="ACORDE" className="mr-3 h-11 w-auto" />
         {links.map((l) => (
-          <Link key={l.href} href={l.href} className={estilo(path === l.href)}>
+          <Link key={l.href} href={l.href} className={estilo(path === l.href || dentroDe(path, l.rutas))}>
             {l.texto}
           </Link>
         ))}

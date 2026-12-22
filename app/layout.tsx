@@ -2,8 +2,8 @@ import type { Metadata, Viewport } from "next";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "Entradas ACORDE",
-  description: "Generación, descarga y validación de entradas con código QR",
+  title: "ACORDE",
+  description: "Sistema de gestión de ACORDE: alumnos, inscripciones y entradas",
 };
 
 export const viewport: Viewport = {

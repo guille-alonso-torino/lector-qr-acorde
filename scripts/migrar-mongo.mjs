@@ -1,7 +1,11 @@
 // Migra las inscripciones del sistema anterior (MongoDB Atlas) a este sistema.
 //
-//   npm run migrar:mongo               simula: muestra qué haría, no escribe nada
-//   npm run migrar:mongo -- --aplicar  escribe en la base de destino
+//   npm run migrar:mongo                          simula: muestra qué haría, no escribe nada
+//   npm run migrar:mongo -- --aplicar --remoto    escribe en la base remota (producción)
+//   npm run migrar:mongo -- --aplicar --local     escribe en la base local de desarrollo
+//
+// Si hay una base remota configurada, --aplicar exige decir --remoto o --local:
+// así nunca se escribe en producción por descuido.
 //
 // Lee de .env.local:
 //   MONGO_URL                 conexión al MongoDB viejo (solo se lee)
@@ -19,6 +23,13 @@ import { apellidosCompatibles, clave, compararNombres, limpiar, nombrePropio } f
 
 if (existsSync(".env.local")) process.loadEnvFile(".env.local");
 const APLICAR = process.argv.includes("--aplicar");
+const REMOTO = process.argv.includes("--remoto");
+const LOCAL = process.argv.includes("--local");
+if (REMOTO && LOCAL) throw new Error("Elegí uno: --remoto o --local.");
+if (REMOTO && !process.env.MIGRACION_DATABASE_URL) throw new Error("Falta MIGRACION_DATABASE_URL en .env.local para usar --remoto.");
+if (APLICAR && process.env.MIGRACION_DATABASE_URL && !REMOTO && !LOCAL) {
+  throw new Error("Hay una base remota configurada. Para escribir ahí agregá --remoto; para la base local, --local.");
+}
 const BASE_MONGO = process.env.MONGO_DB || "acordedb";
 
 // ---------------------------------------------------------------- normalización
@@ -232,7 +243,7 @@ function unificar(registros) {
 // ------------------------------------------------------------------- destino
 
 async function abrirDestino() {
-  const url = process.env.MIGRACION_DATABASE_URL;
+  const url = LOCAL ? null : process.env.MIGRACION_DATABASE_URL;
   if (url) {
     const { neon } = await import("@neondatabase/serverless");
     const sql = neon(url);
@@ -324,7 +335,7 @@ try {
   for (const [m, n] of Object.entries(motivos)) console.log(`  ${String(n).padStart(3)}  ${m}`);
 
   if (!APLICAR) {
-    console.log("\nNo se escribió nada. Para migrar: npm run migrar:mongo -- --aplicar");
+    console.log("\nNo se escribió nada. Para migrar, agregá: -- --aplicar " + (LOCAL || !process.env.MIGRACION_DATABASE_URL ? "--local" : "--remoto"));
   } else if (nuevos.inscripciones.length === 0) {
     console.log("\nNo hay nada nuevo para migrar.");
   } else {

@@ -26,22 +26,38 @@ export function puede(rol: Rol, modulo: Modulo): boolean {
   return MODULOS_POR_ROL[rol].includes(modulo);
 }
 
-export const MENU: { href: string; texto: string; modulo: Modulo }[] = [
-  { href: "/", texto: "Resumen", modulo: "qr" },
-  { href: "/generar", texto: "Generar", modulo: "qr" },
-  { href: "/leer", texto: "Leer", modulo: "qr" },
-  { href: "/alumnos", texto: "Alumnos", modulo: "alumnos" },
-  { href: "/usuarios", texto: "Usuarios", modulo: "usuarios" },
+/**
+ * Menú principal. `modulo: null` = lo ve cualquier usuario con sesión.
+ * `rutas` son las secciones que dejan la entrada resaltada.
+ */
+export const MENU: { href: string; texto: string; modulo: Modulo | null; rutas: string[] }[] = [
+  { href: "/", texto: "Inicio", modulo: null, rutas: [] },
+  { href: "/alumnos", texto: "Alumnos", modulo: "alumnos", rutas: ["/alumnos"] },
+  { href: "/entradas", texto: "Entradas QR", modulo: "qr", rutas: ["/entradas", "/generar", "/leer"] },
+  { href: "/usuarios", texto: "Usuarios", modulo: "usuarios", rutas: ["/usuarios"] },
 ];
 
-/** Primera pantalla a la que tiene acceso el rol. */
+/** Pantallas del módulo de entradas QR. */
+export const MENU_ENTRADAS: { href: string; texto: string }[] = [
+  { href: "/entradas", texto: "Resumen" },
+  { href: "/generar", texto: "Generar" },
+  { href: "/leer", texto: "Leer" },
+];
+
+/** ¿La ruta actual está dentro de alguna de estas secciones? */
+export function dentroDe(pathname: string, rutas: string[]): boolean {
+  return rutas.some((r) => pathname === r || pathname.startsWith(r + "/"));
+}
+
+/** Pantalla a la que va cada usuario al entrar: el inicio muestra solo lo que su rol permite. */
 export function inicioDeRol(rol: Rol): string {
-  return MENU.find((m) => puede(rol, m.modulo))?.href ?? "/cuenta";
+  return MODULOS_POR_ROL[rol].length ? "/" : "/cuenta";
 }
 
 // Ruta → módulo requerido. "sesion" = cualquier usuario con sesión.
 const RUTAS: { ruta: string; exacta?: boolean; requiere: Modulo | "sesion" }[] = [
-  { ruta: "/", exacta: true, requiere: "qr" },
+  { ruta: "/", exacta: true, requiere: "sesion" },
+  { ruta: "/entradas", requiere: "qr" },
   { ruta: "/generar", requiere: "qr" },
   { ruta: "/leer", requiere: "qr" },
   { ruta: "/api/lotes", requiere: "qr" },

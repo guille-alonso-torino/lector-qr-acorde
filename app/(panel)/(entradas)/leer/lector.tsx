@@ -137,7 +137,7 @@ export default function Lector() {
 
   return (
     <div className="mx-auto max-w-md space-y-4">
-      <h1 className="text-xl font-semibold">Leer entradas</h1>
+      <h2 className="text-lg font-semibold">Leer entradas</h2>
 
       <div className="relative aspect-square overflow-hidden rounded-2xl border border-zinc-800 bg-black">
         <video ref={videoRef} playsInline muted className="h-full w-full object-cover" />

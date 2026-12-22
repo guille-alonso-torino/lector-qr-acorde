@@ -169,6 +169,19 @@ export async function resumenAlumnos() {
   return { ...totales, ciclos: ciclos.map((c) => c.ciclo) };
 }
 
+/** Cuántos alumnos y formularios hay en cada ciclo, del más reciente al más viejo. */
+export async function inscripcionesPorCiclo() {
+  return query<{ ciclo: number; alumnos: number; preinscripciones: number; inscripciones: number }>(
+    `SELECT ciclo,
+            COUNT(DISTINCT alumno_id)::int AS alumnos,
+            (COUNT(*) FILTER (WHERE tipo = 'preinscripcion'))::int AS preinscripciones,
+            (COUNT(*) FILTER (WHERE tipo = 'inscripcion'))::int AS inscripciones
+       FROM inscripciones
+      GROUP BY ciclo
+      ORDER BY ciclo DESC`,
+  );
+}
+
 /** Un alumno con los que podrían ser el mismo (duplicados) y el resto de su familia (hermanos). */
 export async function obtenerFicha(id: number) {
   const [alumno] = await cargarAlumnos([id]);

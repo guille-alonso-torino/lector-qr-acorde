@@ -120,6 +120,14 @@ export type Resumen = {
   lotes: { id: number; cliente: string; creadoEn: string; cantidad: number; usadas: number }[];
 };
 
+/** Solo los totales, para la pantalla de inicio. */
+export async function totalesEntradas(): Promise<Resumen["totales"]> {
+  const [t] = await query<{ emitidas: string; usadas: string }>(
+    `SELECT count(*) AS emitidas, count(usada_en) AS usadas FROM entradas`,
+  );
+  return { emitidas: Number(t.emitidas), usadas: Number(t.usadas) };
+}
+
 export async function obtenerResumen(): Promise<Resumen> {
   const [totales] = await query<{ emitidas: string; usadas: string }>(
     `SELECT count(*) AS emitidas, count(usada_en) AS usadas FROM entradas`,

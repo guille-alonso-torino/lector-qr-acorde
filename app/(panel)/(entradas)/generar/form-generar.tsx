@@ -45,7 +45,7 @@ export default function FormGenerar({ clientes, max }: { clientes: string[]; max
   return (
     <div className="grid gap-8 md:grid-cols-2">
       <form onSubmit={generar} className="space-y-5">
-        <h1 className="text-xl font-semibold">Generar entradas</h1>
+        <h2 className="text-lg font-semibold">Generar entradas</h2>
 
         <label className="block space-y-1.5">
           <span className="text-sm text-zinc-400">Cliente</span>
