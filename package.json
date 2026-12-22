@@ -6,7 +6,8 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "lint": "eslint"
+    "lint": "eslint",
+    "migrar:mongo": "node scripts/migrar-mongo.mjs"
   },
   "dependencies": {
     "@neondatabase/serverless": "^1.2.1",
@@ -28,6 +29,7 @@
     "@types/react-dom": "^19",
     "eslint": "^9",
     "eslint-config-next": "16.4.6",
+    "mongodb": "^7.10.1",
     "tailwindcss": "4.3.3",
     "typescript": "^5"
   }

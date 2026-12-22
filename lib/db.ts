@@ -1,40 +1,8 @@
 import "server-only";
+import { ESQUEMA } from "./esquema.mjs";
 
 type Fila = Record<string, unknown>;
 type Ejecutor = (sql: string, params?: unknown[]) => Promise<Fila[]>;
-
-const ESQUEMA = [
-  `CREATE TABLE IF NOT EXISTS clientes (
-     id SERIAL PRIMARY KEY,
-     nombre TEXT NOT NULL,
-     nombre_norm TEXT NOT NULL UNIQUE,
-     creado_en TIMESTAMPTZ NOT NULL DEFAULT now()
-   )`,
-  `CREATE TABLE IF NOT EXISTS lotes (
-     id SERIAL PRIMARY KEY,
-     cliente_id INTEGER NOT NULL REFERENCES clientes(id),
-     cantidad INTEGER NOT NULL,
-     creado_en TIMESTAMPTZ NOT NULL DEFAULT now()
-   )`,
-  `CREATE TABLE IF NOT EXISTS entradas (
-     id SERIAL PRIMARY KEY,
-     token TEXT NOT NULL UNIQUE,
-     lote_id INTEGER NOT NULL REFERENCES lotes(id),
-     usada_en TIMESTAMPTZ,
-     creado_en TIMESTAMPTZ NOT NULL DEFAULT now()
-   )`,
-  `CREATE INDEX IF NOT EXISTS entradas_lote_idx ON entradas(lote_id)`,
-  `CREATE TABLE IF NOT EXISTS usuarios (
-     id SERIAL PRIMARY KEY,
-     usuario TEXT NOT NULL UNIQUE,
-     nombre TEXT NOT NULL,
-     clave_hash TEXT NOT NULL,
-     rol TEXT NOT NULL CHECK (rol IN ('administrador', 'secretario', 'asistente')),
-     activo BOOLEAN NOT NULL DEFAULT true,
-     sesion_version INTEGER NOT NULL DEFAULT 1,
-     creado_en TIMESTAMPTZ NOT NULL DEFAULT now()
-   )`,
-];
 
 const g = globalThis as unknown as { __dbListo?: Promise<Ejecutor> };
 

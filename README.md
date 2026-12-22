@@ -9,7 +9,7 @@ Aplicación web para generar entradas con código QR, descargarlas (PNG, ZIP o P
 | `/` | Resumen: emitidas, usadas y pendientes, por cliente y por lote. Desde acá se vuelve a descargar cualquier lote. | Administrador, Asistente |
 | `/generar` | Cliente + cantidad (1 a 70) + formato. Crea el lote y descarga: 1 entrada → PNG directo, varias → ZIP de PNG, o PDF (una por página). | Administrador, Asistente |
 | `/leer` | Escanea con la cámara trasera. Verde **VÁLIDA** / rojo **YA USADA** (con fecha y hora) / **INVÁLIDA**. | Administrador, Asistente |
-| `/alumnos` | Gestión de alumnos (próximamente). | Administrador, Secretario |
+| `/alumnos` | Listado de alumnos con su responsable y su historial de inscripciones. Búsqueda por nombre, responsable, teléfono o email; filtro por ciclo y por registros a revisar. Cada alumno tiene su ficha, desde donde se resuelven los casos a revisar. | Administrador, Secretario |
 | `/usuarios` | Alta de usuarios, cambio de rol, cambio de clave, activar y desactivar. | Administrador |
 | `/cuenta` | Cambiar la clave propia. | Todos |
 
@@ -47,6 +47,39 @@ Mientras no exista ningún usuario, la app muestra la pantalla **Crear el admini
    - `SESSION_SECRET`: un texto largo al azar para firmar las sesiones. Si no se define, se deriva de `DATABASE_URL`.
    - `APP_PASSWORD`: para cambiar la clave de instalación sin tocar el código.
 5. **Redeploy**. Las tablas se crean solas en la primera visita.
+
+## Migración desde el sistema anterior (MongoDB)
+
+Los formularios de preinscripción e inscripción del sistema anterior se traen con un script. Solo lee de MongoDB; nunca lo modifica.
+
+```bash
+npm run migrar:mongo               # simula: muestra qué haría, no escribe nada
+npm run migrar:mongo -- --aplicar  # migra
+```
+
+Variables en `.env.local` (el archivo no se sube a git):
+
+- `MONGO_URL`: conexión al MongoDB anterior. Conviene un usuario de solo lectura.
+- `MIGRACION_DATABASE_URL`: Postgres de destino (la `DATABASE_URL` de Neon en Vercel). Si falta, se migra a la base local de desarrollo.
+
+Cómo se organizan los datos:
+
+- **Responsables:** los formularios que comparten teléfono o email del padre o madre son una misma familia.
+- **Alumnos:** dentro de una familia, mismo nombre y apellido (sin distinguir tildes, mayúsculas ni espacios). Los casos dudosos no se unen: quedan marcados y se ven con el filtro **Solo para revisar**.
+- **Inscripciones:** una por formulario enviado, con ciclo, tipo (preinscripción o inscripción), edad declarada y clases elegidas. Cada una guarda el formulario original completo.
+
+Se puede correr más de una vez: solo agrega los formularios que todavía no están, y no modifica ni borra lo ya migrado. Los registros de prueba (nombre o apellido "prueba" o "test") se descartan.
+
+### Resolver los casos a revisar
+
+En **Alumnos**, el filtro **Solo para revisar** lista los pendientes y **Resolver** abre la ficha del alumno. Desde ahí:
+
+- **Está bien así: quitar la marca.** No cambia datos. Si el aviso era por un posible duplicado, también quita la marca del otro alumno.
+- **Es el mismo alumno: unir.** Las inscripciones del otro pasan a la ficha abierta y queda un solo alumno, con el nombre y el responsable de la ficha abierta. Para conservar los datos del otro, se une desde su ficha.
+- **Es de otro alumno: separar.** Saca una inscripción a un alumno nuevo con el mismo responsable. Sirve para deshacer una unión equivocada; se revierte volviendo a unir.
+- **Corregir datos.** Nombre, apellido y celular del alumno.
+
+Ninguna de estas acciones pierde inscripciones, y volver a correr la migración después no las deshace.
 
 ## Desarrollo local
 
