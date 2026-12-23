@@ -2,25 +2,31 @@ import "server-only";
 import { query } from "./db";
 import { hashClave, verificarClave } from "./claves";
 import { ErrorValidacion } from "./errores";
-import { esRol, type Rol } from "./permisos";
+import { limpiarPermisos, ROL_ADMIN, type Permiso } from "./permisos";
 
 export type Usuario = {
   id: number;
   usuario: string;
   nombre: string;
-  rol: Rol;
+  /** Clave del rol y su nombre para mostrar. */
+  rol: string;
+  rolNombre: string;
   activo: boolean;
   creadoEn: string;
 };
 
-/** Lo mínimo para validar una sesión contra la base. */
-export type UsuarioSesion = { id: number; usuario: string; nombre: string; rol: Rol; activo: boolean; version: number };
+/** Lo mínimo para firmar una sesión. */
+export type UsuarioSesion = { id: number; usuario: string; nombre: string; rol: string; activo: boolean; version: number };
+/** El usuario con lo que su rol le permite hoy, leído de la base. */
+export type UsuarioConAcceso = UsuarioSesion & { rolNombre: string; permisos: Permiso[] };
+/** Quién hace el cambio: solo un administrador puede tocar a otro administrador o dar ese rol. */
+export type Actor = { esAdmin: boolean };
 
 type FilaUsuario = {
   id: number;
   usuario: string;
   nombre: string;
-  rol: Rol;
+  rol: string;
   activo: boolean;
   sesion_version: number;
   clave_hash: string;
@@ -50,9 +56,12 @@ function validarClave(valor: unknown): string {
   return valor;
 }
 
-function validarRol(valor: unknown): Rol {
-  if (!esRol(valor)) throw new ErrorValidacion("Rol inválido.");
-  return valor;
+async function validarRol(valor: unknown, actor: Actor): Promise<string> {
+  if (typeof valor !== "string" || !valor) throw new ErrorValidacion("Elegí un rol.");
+  const [rol] = await query<{ clave: string }>(`SELECT clave FROM roles WHERE clave = $1`, [valor]);
+  if (!rol) throw new ErrorValidacion("Ese rol ya no existe.");
+  if (rol.clave === ROL_ADMIN && !actor.esAdmin) throw new ErrorValidacion("Solo un administrador puede dar el rol de administrador.");
+  return rol.clave;
 }
 
 function aSesion(f: FilaUsuario): UsuarioSesion {
@@ -64,18 +73,28 @@ export async function hayUsuarios(): Promise<boolean> {
   return Boolean(fila.hay);
 }
 
-export async function obtenerUsuarioSesion(id: number): Promise<UsuarioSesion | null> {
-  const [fila] = await query<FilaUsuario>(`SELECT * FROM usuarios WHERE id = $1`, [id]);
-  return fila ? aSesion(fila) : null;
+export async function obtenerUsuarioSesion(id: number): Promise<UsuarioConAcceso | null> {
+  const [fila] = await query<FilaUsuario & { rol_nombre: string; permisos: unknown }>(
+    `SELECT u.*, r.nombre AS rol_nombre, r.permisos
+       FROM usuarios u JOIN roles r ON r.clave = u.rol
+      WHERE u.id = $1`,
+    [id],
+  );
+  return fila ? { ...aSesion(fila), rolNombre: fila.rol_nombre, permisos: limpiarPermisos(fila.permisos) } : null;
 }
 
 export async function listarUsuarios(): Promise<Usuario[]> {
-  const filas = await query<FilaUsuario>(`SELECT * FROM usuarios ORDER BY activo DESC, nombre`);
+  const filas = await query<FilaUsuario & { rol_nombre: string }>(
+    `SELECT u.*, r.nombre AS rol_nombre
+       FROM usuarios u JOIN roles r ON r.clave = u.rol
+      ORDER BY u.activo DESC, u.nombre`,
+  );
   return filas.map((f) => ({
     id: f.id,
     usuario: f.usuario,
     nombre: f.nombre,
     rol: f.rol,
+    rolNombre: f.rol_nombre,
     activo: f.activo,
     creadoEn: new Date(f.creado_en).toISOString(),
   }));
@@ -83,10 +102,10 @@ export async function listarUsuarios(): Promise<Usuario[]> {
 
 type DatosNuevo = { usuario: unknown; nombre: unknown; clave: unknown; rol: unknown };
 
-export async function crearUsuario(datos: DatosNuevo): Promise<UsuarioSesion> {
+export async function crearUsuario(datos: DatosNuevo, actor: Actor): Promise<UsuarioSesion> {
   const usuario = normalizarUsuario(datos.usuario);
   const nombre = validarNombre(datos.nombre);
-  const rol = validarRol(datos.rol);
+  const rol = await validarRol(datos.rol, actor);
   const hash = await hashClave(validarClave(datos.clave));
 
   const [fila] = await query<FilaUsuario>(
@@ -106,7 +125,7 @@ export async function crearPrimerAdministrador(datos: Omit<DatosNuevo, "rol">): 
 
   const [fila] = await query<FilaUsuario>(
     `INSERT INTO usuarios (usuario, nombre, clave_hash, rol)
-     SELECT $1, $2, $3, 'administrador' WHERE NOT EXISTS (SELECT 1 FROM usuarios)
+     SELECT $1, $2, $3, '${ROL_ADMIN}' WHERE NOT EXISTS (SELECT 1 FROM usuarios)
      RETURNING *`,
     [usuario, nombre, hash],
   );
@@ -130,10 +149,15 @@ export async function verificarCredenciales(usuario: unknown, clave: unknown): P
 
 type Cambios = { nombre?: unknown; rol?: unknown; activo?: unknown; clave?: unknown };
 
-/** Edición por parte de un administrador. Cambiar la clave cierra las sesiones abiertas de ese usuario. */
-export async function actualizarUsuario(id: number, cambios: Cambios): Promise<void> {
+/** Edición desde la pantalla de usuarios. Cambiar la clave cierra las sesiones abiertas de ese usuario. */
+export async function actualizarUsuario(id: number, cambios: Cambios, actor: Actor): Promise<void> {
+  const [actual] = await query<{ rol: string }>(`SELECT rol FROM usuarios WHERE id = $1`, [id]);
+  if (!actual) throw new ErrorValidacion("El usuario no existe.");
+  if (actual.rol === ROL_ADMIN && !actor.esAdmin) {
+    throw new ErrorValidacion("Solo un administrador puede modificar a otro administrador.");
+  }
   const nombre = cambios.nombre === undefined ? null : validarNombre(cambios.nombre);
-  const rol = cambios.rol === undefined ? null : validarRol(cambios.rol);
+  const rol = cambios.rol === undefined ? null : await validarRol(cambios.rol, actor);
   if (cambios.activo !== undefined && typeof cambios.activo !== "boolean") {
     throw new ErrorValidacion("Estado inválido.");
   }

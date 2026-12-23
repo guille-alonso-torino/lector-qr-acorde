@@ -2,7 +2,7 @@ import { exigirApi } from "@/lib/auth-servidor";
 import { obtenerLote } from "@/lib/repo";
 
 export async function GET(_request: Request, ctx: { params: Promise<{ id: string }> }) {
-  const sesion = await exigirApi("qr");
+  const sesion = await exigirApi("entradas.ver");
   if (sesion instanceof Response) return sesion;
 
   const id = Number((await ctx.params).id);

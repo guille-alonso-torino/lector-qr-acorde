@@ -1,10 +1,11 @@
 // Cookie de sesión firmada (sin estado). La usan el proxy y el servidor.
 import { createHmac, timingSafeEqual } from "node:crypto";
 import { DURACION_SESION_SEG, SECRETO_SESION } from "./config";
-import { esRol, type Rol } from "./permisos";
 
 /** `version` cambia cuando se cambia la clave del usuario: invalida las sesiones anteriores. */
-export type DatosToken = { uid: number; rol: Rol; version: number };
+export type DatosToken = { uid: number; rol: string; version: number };
+
+const CLAVE_ROL = /^[a-z0-9-]{1,60}$/;
 
 function firmar(datos: string): string {
   return createHmac("sha256", SECRETO_SESION).update(datos).digest("base64url");
@@ -28,7 +29,7 @@ export function leerToken(valor: string | undefined): DatosToken | null {
 
   try {
     const d = JSON.parse(Buffer.from(payload, "base64url").toString("utf8"));
-    if (!Number.isInteger(d.u) || !Number.isInteger(d.v) || !esRol(d.r)) return null;
+    if (!Number.isInteger(d.u) || !Number.isInteger(d.v) || typeof d.r !== "string" || !CLAVE_ROL.test(d.r)) return null;
     if (typeof d.e !== "number" || d.e < Date.now() / 1000) return null;
     return { uid: d.u, rol: d.r, version: d.v };
   } catch {

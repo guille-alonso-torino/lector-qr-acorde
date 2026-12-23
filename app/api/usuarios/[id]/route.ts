@@ -3,7 +3,7 @@ import { ErrorValidacion } from "@/lib/errores";
 import { actualizarUsuario } from "@/lib/usuarios";
 
 export async function PATCH(request: Request, ctx: { params: Promise<{ id: string }> }) {
-  const sesion = await exigirApi("usuarios");
+  const sesion = await exigirApi("usuarios.gestionar");
   if (sesion instanceof Response) return sesion;
 
   const id = Number((await ctx.params).id);
@@ -17,7 +17,7 @@ export async function PATCH(request: Request, ctx: { params: Promise<{ id: strin
     clave: body?.clave,
   };
 
-  // Sobre uno mismo sólo se puede corregir el nombre: evita que un administrador se deje afuera.
+  // Sobre uno mismo sólo se puede corregir el nombre: nadie se cambia el rol ni se deja afuera.
   if (id === sesion.id && (cambios.rol !== undefined || cambios.activo !== undefined || cambios.clave !== undefined)) {
     return Response.json(
       { error: "No podés cambiar tu propio rol ni desactivarte. Tu clave se cambia desde Mi cuenta." },
@@ -26,7 +26,7 @@ export async function PATCH(request: Request, ctx: { params: Promise<{ id: strin
   }
 
   try {
-    await actualizarUsuario(id, cambios);
+    await actualizarUsuario(id, cambios, sesion);
     return Response.json({ ok: true });
   } catch (e) {
     if (e instanceof ErrorValidacion) return Response.json({ error: e.message }, { status: 400 });

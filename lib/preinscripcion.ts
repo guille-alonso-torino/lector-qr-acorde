@@ -2,7 +2,7 @@ import "server-only";
 import { createHmac } from "node:crypto";
 import { SECRETO_SESION } from "./config";
 import { query } from "./db";
-import { apellidosCompatibles, clave, compararNombres, limpiar, nombrePropio, telefonoCanonico } from "./normalizar.mjs";
+import { elegirPorNombre, limpiar, nombrePropio, telefonoCanonico } from "./normalizar.mjs";
 import { CICLO_INSCRIPCION, EDAD_MAX, EDAD_MIN, grupoDeEdad } from "./oferta";
 
 // Formulario público de preinscripción: lo usa gente sin sesión, así que todo
@@ -74,17 +74,6 @@ async function candidatos(telefono: string, email: string): Promise<Candidato[]>
   );
 }
 
-/** De los candidatos, el que se llama igual (o "Juan" / "Juan Pablo"). Si hay dudas, ninguno. */
-function elegirAlumno(lista: Candidato[], nombre: string, apellido: string): Candidato | null {
-  const comparados = lista
-    .filter((a) => apellidosCompatibles(a.apellido, apellido))
-    .map((a) => ({ a, tipo: compararNombres(a.nombre, nombre) }));
-  const iguales = comparados.filter((x) => x.tipo === "igual");
-  if (iguales.length) return (iguales.find((x) => clave(x.a.apellido) === clave(apellido)) ?? iguales[0]).a;
-  const prefijos = comparados.filter((x) => x.tipo === "prefijo");
-  return prefijos.length === 1 ? prefijos[0].a : null;
-}
-
 /** Lo último que eligió el alumno antes del ciclo que se está inscribiendo. */
 async function ultimaEleccion(alumnoId: number): Promise<{ ciclo: number; clases: string[] } | null> {
   const filas = await query<{ id: number; ciclo: number; disciplina: string | null }>(
@@ -102,7 +91,7 @@ async function ultimaEleccion(alumnoId: number): Promise<{ ciclo: number; clases
 
 async function buscarAlumno(nombre: string, apellido: string, telefono: string, email: string) {
   if (!nombre || !apellido) return null;
-  const alumno = elegirAlumno(await candidatos(telefono, email), nombre, apellido);
+  const alumno = elegirPorNombre(await candidatos(telefono, email), nombre, apellido);
   if (!alumno) return null;
   return { alumno, anterior: await ultimaEleccion(alumno.id) };
 }

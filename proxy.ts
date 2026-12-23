@@ -1,6 +1,5 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { COOKIE_SESION } from "@/lib/config";
-import { inicioDeRol, rutaPermitida } from "@/lib/permisos";
 import { leerToken } from "@/lib/sesion";
 
 const RUTAS_PUBLICAS = [
@@ -16,8 +15,9 @@ const RUTAS_PUBLICAS = [
   "/api/inscripcion/anterior",
 ];
 
-// Primer filtro, sin consultar la base: firma de la cookie y permisos del rol.
-// Cada página y cada API vuelven a verificar la sesión contra la base.
+// Primer filtro, sin consultar la base: que haya una sesión con firma válida.
+// Qué puede hacer esa sesión depende de su rol, que se guarda en la base: lo
+// comprueban cada página (exigirPagina) y cada API (exigirApi).
 export function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl;
   if (RUTAS_PUBLICAS.includes(pathname)) return NextResponse.next();
@@ -29,12 +29,6 @@ export function proxy(request: NextRequest) {
     return esApi
       ? NextResponse.json({ error: "No autorizado" }, { status: 401 })
       : NextResponse.redirect(new URL("/login", request.url));
-  }
-
-  if (!rutaPermitida(token.rol, pathname)) {
-    return esApi
-      ? NextResponse.json({ error: "No tenés permiso para esta acción." }, { status: 403 })
-      : NextResponse.redirect(new URL(inicioDeRol(token.rol), request.url));
   }
 
   return NextResponse.next();

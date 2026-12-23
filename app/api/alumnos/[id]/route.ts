@@ -5,7 +5,7 @@ import { editarAlumno, quitarMarca, separarInscripcion, unirAlumnos } from "@/li
 type Contexto = { params: Promise<{ id: string }> };
 
 async function preparar(request: Request, ctx: Contexto) {
-  const sesion = await exigirApi("alumnos");
+  const sesion = await exigirApi("alumnos.editar");
   if (sesion instanceof Response) return sesion;
   const id = Number((await ctx.params).id);
   if (!Number.isInteger(id) || id < 1) return Response.json({ error: "Alumno inválido" }, { status: 400 });

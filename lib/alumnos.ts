@@ -2,6 +2,7 @@ import "server-only";
 import { query } from "./db";
 import { ErrorValidacion } from "./errores";
 import { apellidosCompatibles, clave, compararNombres, limpiar, nombrePropio } from "./normalizar.mjs";
+import { patronesBusqueda, SIN_TILDES_SQL } from "./sql";
 
 export const ALUMNOS_POR_PAGINA = 50;
 
@@ -51,10 +52,29 @@ export type FiltroAlumnos = {
   pagina?: number;
 };
 
-// Para comparar sin distinguir tildes ni mayúsculas, igual en SQL y en JS.
-const SIN_TILDES_SQL = (expr: string) => `translate(lower(${expr}), 'áéíóúüñÁÉÍÓÚÜÑ', 'aeiouunaeiouun')`;
-const sinTildes = (s: string) =>
-  s.toLowerCase().replace(/[áéíóúüñ]/g, (c) => "aeiouun"["áéíóúüñ".indexOf(c)]);
+/**
+ * Arma el filtro a partir de los parámetros de la URL (?q=&ciclo=&condicion=&revisar=1).
+ * Lo usan el listado y la descarga, así lo que se baja es lo mismo que se ve.
+ */
+export function leerFiltroAlumnos(parametro: (nombre: string) => string): Required<Omit<FiltroAlumnos, "pagina">> {
+  const condicion = parametro("condicion");
+  return {
+    busqueda: parametro("q").trim().slice(0, 80),
+    ciclo: /^\d{4}$/.test(parametro("ciclo")) ? Number(parametro("ciclo")) : null,
+    condicion: condicion === "renueva" || condicion === "nuevo" ? condicion : null,
+    soloRevisar: parametro("revisar") === "1",
+  };
+}
+
+/** El filtro como parámetros de URL, para armar enlaces. */
+export function parametrosDeFiltro(filtro: FiltroAlumnos): URLSearchParams {
+  const q = new URLSearchParams();
+  if (filtro.busqueda) q.set("q", filtro.busqueda);
+  if (filtro.ciclo) q.set("ciclo", String(filtro.ciclo));
+  if (filtro.condicion) q.set("condicion", filtro.condicion);
+  if (filtro.soloRevisar) q.set("revisar", "1");
+  return q;
+}
 
 /** Carga alumnos con su responsable e inscripciones, en el orden de los ids pedidos. */
 async function cargarAlumnos(ids: number[]): Promise<AlumnoListado[]> {
@@ -149,18 +169,12 @@ async function cargarAlumnos(ids: number[]): Promise<AlumnoListado[]> {
   return ids.map((id) => porIdAlumno.get(id)).filter((a) => a !== undefined);
 }
 
-export async function listarAlumnos(filtro: FiltroAlumnos = {}) {
-  const palabras = sinTildes(filtro.busqueda ?? "")
-    .split(/\s+/)
-    .filter(Boolean)
-    .slice(0, 6)
-    .map((p) => `%${p.replace(/[\\%_]/g, "\\$&")}%`);
-  const pagina = Math.max(1, Math.floor(filtro.pagina ?? 1));
+/** Ids de los alumnos que cumplen el filtro, ordenados por apellido. Sin `limite`, todos. */
+async function buscarIds(filtro: FiltroAlumnos, limite: number | null, desde = 0) {
   const texto = SIN_TILDES_SQL(
     `a.nombre || ' ' || a.apellido || ' ' || r.nombre || ' ' || r.apellido || ' ' || r.email || ' ' || r.telefono || ' ' || COALESCE(a.celular, '')`,
   );
-
-  const filas = await query<{ id: number; total: number }>(
+  return query<{ id: number; total: number }>(
     `SELECT a.id, (COUNT(*) OVER ())::int AS total
        FROM alumnos a
        JOIN responsables r ON r.id = a.responsable_id
@@ -173,10 +187,21 @@ export async function listarAlumnos(filtro: FiltroAlumnos = {}) {
         AND (NOT $3::boolean OR a.revisar IS NOT NULL)
       ORDER BY ${SIN_TILDES_SQL("a.apellido")}, ${SIN_TILDES_SQL("a.nombre")}, a.id
       LIMIT $4::int OFFSET $5::int`,
-    [palabras, filtro.ciclo ?? null, !!filtro.soloRevisar, ALUMNOS_POR_PAGINA, (pagina - 1) * ALUMNOS_POR_PAGINA, filtro.condicion ?? null],
+    [patronesBusqueda(filtro.busqueda), filtro.ciclo ?? null, !!filtro.soloRevisar, limite, desde, filtro.condicion ?? null],
   );
+}
+
+export async function listarAlumnos(filtro: FiltroAlumnos = {}) {
+  const pagina = Math.max(1, Math.floor(filtro.pagina ?? 1));
+  const filas = await buscarIds(filtro, ALUMNOS_POR_PAGINA, (pagina - 1) * ALUMNOS_POR_PAGINA);
   const alumnos = await cargarAlumnos(filas.map((f) => f.id));
   return { alumnos, total: filas[0]?.total ?? 0, pagina };
+}
+
+/** Todos los alumnos que cumplen el filtro, sin paginar: para la descarga. */
+export async function listarAlumnosCompleto(filtro: FiltroAlumnos = {}): Promise<AlumnoListado[]> {
+  const filas = await buscarIds(filtro, null);
+  return cargarAlumnos(filas.map((f) => f.id));
 }
 
 export async function resumenAlumnos() {
@@ -293,10 +318,14 @@ export async function unirAlumnos(id: number, otroId: number) {
     [id, otroId],
   );
   if (!res?.unido) throw new ErrorValidacion("Alguno de los dos alumnos ya no existe.");
-  // Si el responsable del alumno eliminado quedó sin alumnos, ya no hace falta.
+  // Si el responsable del alumno eliminado quedó sin alumnos, ya no hace falta
+  // (salvo que tenga entradas a su nombre: ahí sigue siendo un cliente).
   if (res.responsable_id !== null) {
     await query(
-      `DELETE FROM responsables r WHERE r.id = $1 AND NOT EXISTS (SELECT 1 FROM alumnos a WHERE a.responsable_id = r.id)`,
+      `DELETE FROM responsables r
+        WHERE r.id = $1
+          AND NOT EXISTS (SELECT 1 FROM alumnos a WHERE a.responsable_id = r.id)
+          AND NOT EXISTS (SELECT 1 FROM clientes c WHERE c.responsable_id = r.id)`,
       [res.responsable_id],
     );
   }

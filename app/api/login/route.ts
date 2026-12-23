@@ -1,5 +1,4 @@
 import { iniciarSesion } from "@/lib/auth-servidor";
-import { inicioDeRol } from "@/lib/permisos";
 import { verificarCredenciales } from "@/lib/usuarios";
 
 export async function POST(request: Request) {
@@ -12,7 +11,7 @@ export async function POST(request: Request) {
       return Response.json({ error: "Usuario o clave incorrectos" }, { status: 401 });
     }
     await iniciarSesion(usuario);
-    return Response.json({ ok: true, inicio: inicioDeRol(usuario.rol) });
+    return Response.json({ ok: true, inicio: "/" });
   } catch (e) {
     console.error(e);
     return Response.json({ error: "No se pudo iniciar sesión." }, { status: 500 });

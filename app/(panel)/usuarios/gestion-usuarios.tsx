@@ -2,17 +2,13 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { ETIQUETA_ROL, ROLES, type Rol } from "@/lib/permisos";
 import type { Usuario } from "@/lib/usuarios";
 
 const CAMPO = "w-full rounded-lg border border-zinc-700 bg-zinc-900 px-3 py-2 outline-none focus:border-zinc-400";
 const BOTON_CHICO = "rounded-md border border-zinc-700 px-2.5 py-1 text-xs hover:bg-zinc-800 disabled:opacity-40";
 
-const ACCESO_ROL: Record<Rol, string> = {
-  administrador: "Ve todo y gestiona usuarios",
-  secretario: "Sólo gestión de alumnos",
-  asistente: "Sólo entradas QR",
-};
+/** Un rol que se puede elegir, con un resumen de lo que permite. */
+type OpcionRol = { clave: string; nombre: string; esAdmin: boolean; acceso: string };
 
 async function enviar(url: string, method: "POST" | "PATCH", body: unknown): Promise<string | null> {
   try {
@@ -28,11 +24,29 @@ async function enviar(url: string, method: "POST" | "PATCH", body: unknown): Pro
   }
 }
 
-export default function GestionUsuarios({ usuarios, miId }: { usuarios: Usuario[]; miId: number }) {
+type Props = {
+  usuarios: Usuario[];
+  roles: OpcionRol[];
+  miId: number;
+  esAdmin: boolean;
+  puedeGestionar: boolean;
+  puedeDescargar: boolean;
+};
+
+export default function GestionUsuarios({ usuarios, roles, miId, esAdmin, puedeGestionar, puedeDescargar }: Props) {
+  // Solo un administrador puede dar el rol de administrador o tocar a otro administrador.
+  const elegibles = roles.filter((r) => esAdmin || !r.esAdmin);
+  const rolAdmin = roles.find((r) => r.esAdmin)?.clave;
   return (
     <div className="space-y-8">
       <section>
-        <h1 className="mb-3 text-xl font-semibold">Usuarios</h1>
+        {puedeDescargar && (
+          <p className="mb-3">
+            <a href="/api/usuarios/exportar" download className={BOTON_CHICO}>
+              Descargar Excel
+            </a>
+          </p>
+        )}
         <div className="overflow-x-auto rounded-xl border border-zinc-800">
           <table className="w-full text-sm">
             <thead className="bg-zinc-900 text-left text-zinc-400">
@@ -41,31 +55,51 @@ export default function GestionUsuarios({ usuarios, miId }: { usuarios: Usuario[
                 <th className="px-3 py-2 font-medium">Usuario</th>
                 <th className="px-3 py-2 font-medium">Rol</th>
                 <th className="px-3 py-2 font-medium">Estado</th>
-                <th className="px-3 py-2 font-medium">Acciones</th>
+                {puedeGestionar && <th className="px-3 py-2 font-medium">Acciones</th>}
               </tr>
             </thead>
             <tbody className="divide-y divide-zinc-800">
               {usuarios.map((u) => (
-                <FilaUsuario key={u.id} u={u} soyYo={u.id === miId} />
+                <FilaUsuario
+                  key={u.id}
+                  u={u}
+                  soyYo={u.id === miId}
+                  roles={elegibles}
+                  gestionar={puedeGestionar}
+                  bloqueado={!esAdmin && u.rol === rolAdmin}
+                />
               ))}
             </tbody>
           </table>
         </div>
       </section>
 
-      <NuevoUsuario />
+      {puedeGestionar && <NuevoUsuario roles={elegibles} />}
     </div>
   );
 }
 
-function FilaUsuario({ u, soyYo }: { u: Usuario; soyYo: boolean }) {
+function FilaUsuario({
+  u,
+  soyYo,
+  roles,
+  gestionar,
+  bloqueado,
+}: {
+  u: Usuario;
+  soyYo: boolean;
+  roles: OpcionRol[];
+  gestionar: boolean;
+  /** Es un administrador y quien mira no lo es: no puede modificarlo. */
+  bloqueado: boolean;
+}) {
   const router = useRouter();
   const [ocupado, setOcupado] = useState(false);
   const [error, setError] = useState("");
   const [aviso, setAviso] = useState("");
   const [nuevaClave, setNuevaClave] = useState<string | null>(null);
 
-  async function cambiar(cambios: Partial<{ rol: Rol; activo: boolean; clave: string }>, mensaje = "") {
+  async function cambiar(cambios: Partial<{ rol: string; activo: boolean; clave: string }>, mensaje = "") {
     setOcupado(true);
     setError("");
     setAviso("");
@@ -85,19 +119,19 @@ function FilaUsuario({ u, soyYo }: { u: Usuario; soyYo: boolean }) {
       </td>
       <td className="px-3 py-2 font-mono text-xs">{u.usuario}</td>
       <td className="px-3 py-2">
-        {soyYo ? (
-          ETIQUETA_ROL[u.rol]
+        {soyYo || !gestionar || bloqueado ? (
+          u.rolNombre
         ) : (
           <select
             aria-label={`Rol de ${u.nombre}`}
             value={u.rol}
             disabled={ocupado}
-            onChange={(e) => cambiar({ rol: e.target.value as Rol }, "Rol actualizado")}
+            onChange={(e) => cambiar({ rol: e.target.value }, "Rol actualizado")}
             className="rounded-md border border-zinc-700 bg-zinc-900 px-2 py-1"
           >
-            {ROLES.map((r) => (
-              <option key={r} value={r}>
-                {ETIQUETA_ROL[r]}
+            {roles.map((r) => (
+              <option key={r.clave} value={r.clave}>
+                {r.nombre}
               </option>
             ))}
           </select>
@@ -106,9 +140,11 @@ function FilaUsuario({ u, soyYo }: { u: Usuario; soyYo: boolean }) {
       <td className="px-3 py-2">
         <span className={u.activo ? "text-green-400" : "text-zinc-500"}>{u.activo ? "Activo" : "Inactivo"}</span>
       </td>
-      <td className="px-3 py-2">
+      {gestionar && <td className="px-3 py-2">
         {soyYo ? (
           <span className="text-xs text-zinc-500">Tu clave se cambia desde Mi cuenta</span>
+        ) : bloqueado ? (
+          <span className="text-xs text-zinc-500">Solo lo modifica un administrador</span>
         ) : nuevaClave === null ? (
           <div className="flex flex-wrap items-center gap-2">
             <button className={BOTON_CHICO} disabled={ocupado} onClick={() => setNuevaClave("")}>
@@ -152,14 +188,14 @@ function FilaUsuario({ u, soyYo }: { u: Usuario; soyYo: boolean }) {
           </form>
         )}
         {error && <p className="mt-1 text-xs text-red-400">{error}</p>}
-      </td>
+      </td>}
     </tr>
   );
 }
 
-function NuevoUsuario() {
+function NuevoUsuario({ roles }: { roles: OpcionRol[] }) {
   const router = useRouter();
-  const vacio = { nombre: "", usuario: "", clave: "", rol: "asistente" as Rol };
+  const vacio = { nombre: "", usuario: "", clave: "", rol: (roles.find((r) => !r.esAdmin) ?? roles[0])?.clave ?? "" };
   const [f, setF] = useState(vacio);
   const [ocupado, setOcupado] = useState(false);
   const [error, setError] = useState("");
@@ -212,10 +248,10 @@ function NuevoUsuario() {
         </label>
         <label className="block space-y-1.5">
           <span className="text-sm text-zinc-400">Rol</span>
-          <select value={f.rol} onChange={(e) => setF({ ...f, rol: e.target.value as Rol })} className={CAMPO}>
-            {ROLES.map((r) => (
-              <option key={r} value={r}>
-                {ETIQUETA_ROL[r]} — {ACCESO_ROL[r]}
+          <select value={f.rol} onChange={(e) => setF({ ...f, rol: e.target.value })} className={CAMPO}>
+            {roles.map((r) => (
+              <option key={r.clave} value={r.clave}>
+                {r.nombre} — {r.acceso}
               </option>
             ))}
           </select>

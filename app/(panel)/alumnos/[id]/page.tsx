@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import { exigirPagina } from "@/lib/auth-servidor";
 import { obtenerFicha, type AlumnoListado, type AlumnoRelacionado, type InscripcionAlumno } from "@/lib/alumnos";
 import { clave } from "@/lib/normalizar.mjs";
+import { puede } from "@/lib/permisos";
 import { fechaHora } from "@/lib/formato";
 import { BotonAccion, EditarAlumno } from "./acciones";
 
@@ -25,7 +26,7 @@ function Responsable({ a }: { a: AlumnoListado }) {
 }
 
 /** Otro alumno que podría unirse con el de la ficha. */
-function Relacionado({ actual, otro }: { actual: AlumnoListado; otro: AlumnoRelacionado }) {
+function Relacionado({ actual, otro, editable }: { actual: AlumnoListado; otro: AlumnoRelacionado; editable: boolean }) {
   const mismoResponsable = otro.responsable.id === actual.responsable.id;
   const etiqueta =
     otro.relacion === "mismo_nombre"
@@ -58,7 +59,7 @@ function Relacionado({ actual, otro }: { actual: AlumnoListado; otro: AlumnoRela
           </li>
         ))}
       </ul>
-      <BotonAccion
+      {editable && <BotonAccion
         alumnoId={actual.id}
         cuerpo={{ accion: "unir", otroId: otro.id }}
         etiqueta="Es el mismo alumno: unir"
@@ -68,13 +69,14 @@ function Relacionado({ actual, otro }: { actual: AlumnoListado; otro: AlumnoRela
           (mismoResponsable ? "." : ` y el responsable ${nombreCompleto(actual.responsable)}.`) +
           `\n\n¿Unir?`
         }
-      />
+      />}
     </li>
   );
 }
 
 export default async function FichaAlumnoPage({ params }: { params: Promise<{ id: string }> }) {
-  await exigirPagina("alumnos");
+  const sesion = await exigirPagina("alumnos.ver");
+  const editable = puede(sesion, "alumnos.editar");
   const id = Number((await params).id);
   if (!Number.isInteger(id) || id < 1) notFound();
   const ficha = await obtenerFicha(id);
@@ -93,7 +95,13 @@ export default async function FichaAlumnoPage({ params }: { params: Promise<{ id
             Pendientes de revisión
           </Link>
         </p>
-        <EditarAlumno id={alumno.id} nombre={alumno.nombre} apellido={alumno.apellido} celular={alumno.celular} />
+        {editable ? (
+          <EditarAlumno id={alumno.id} nombre={alumno.nombre} apellido={alumno.apellido} celular={alumno.celular} />
+        ) : (
+          <h1 className="text-xl font-semibold">
+            {alumno.apellido}, {alumno.nombre}
+          </h1>
+        )}
         {alumno.celular && <p className="text-sm text-zinc-400">Celular del alumno: {alumno.celular}</p>}
       </div>
 
@@ -101,16 +109,20 @@ export default async function FichaAlumnoPage({ params }: { params: Promise<{ id
         <section className="space-y-3 rounded-xl border border-amber-500/40 bg-amber-500/10 p-4 text-sm">
           <p className="font-medium text-amber-300">Para revisar</p>
           <p>{alumno.revisar}</p>
-          <p className="text-zinc-400">
-            Si hay que corregir algo, usá los botones de esta página. Si está todo bien, quitá la marca.
-          </p>
-          <BotonAccion
-            alumnoId={alumno.id}
-            cuerpo={{ accion: "quitar_marca", incluirDuplicados: true }}
-            etiqueta="Está bien así: quitar la marca"
-            principal
-          />
-          {duplicadosMarcados.length > 0 && (
+          {editable && (
+            <>
+              <p className="text-zinc-400">
+                Si hay que corregir algo, usá los botones de esta página. Si está todo bien, quitá la marca.
+              </p>
+              <BotonAccion
+                alumnoId={alumno.id}
+                cuerpo={{ accion: "quitar_marca", incluirDuplicados: true }}
+                etiqueta="Está bien así: quitar la marca"
+                principal
+              />
+            </>
+          )}
+          {editable && duplicadosMarcados.length > 0 && (
             <p className="text-xs text-zinc-400">
               También se quita la marca de {duplicadosMarcados.map((d) => `«${nombreCompleto(d)}»`).join(", ")}, porque
               quedan como alumnos distintos.
@@ -146,7 +158,7 @@ export default async function FichaAlumnoPage({ params }: { params: Promise<{ id
                 {i.clases.length > 0 && <p>{textoClases(i)}</p>}
                 {otroNombre && <p className="text-amber-400">En este formulario figura como «{i.nombreFormulario}».</p>}
                 {i.comentario && <p className="text-xs text-zinc-500">“{i.comentario}”</p>}
-                {alumno.inscripciones.length > 1 && (
+                {editable && alumno.inscripciones.length > 1 && (
                   <BotonAccion
                     alumnoId={alumno.id}
                     cuerpo={{ accion: "separar", inscripcionId: i.id }}
@@ -166,13 +178,15 @@ export default async function FichaAlumnoPage({ params }: { params: Promise<{ id
       {duplicados.length > 0 && (
         <section className="space-y-2">
           <h2 className="text-lg font-semibold">Posibles duplicados</h2>
-          <p className="text-sm text-zinc-400">
-            Si alguno es el mismo alumno, unilo: sus inscripciones pasan a esta ficha. Para conservar los datos del otro,
-            abrí su ficha y unilo desde ahí.
-          </p>
+          {editable && (
+            <p className="text-sm text-zinc-400">
+              Si alguno es el mismo alumno, unilo: sus inscripciones pasan a esta ficha. Para conservar los datos del otro,
+              abrí su ficha y unilo desde ahí.
+            </p>
+          )}
           <ul className="space-y-3">
             {duplicados.map((d) => (
-              <Relacionado key={d.id} actual={alumno} otro={d} />
+              <Relacionado key={d.id} actual={alumno} otro={d} editable={editable} />
             ))}
           </ul>
         </section>
@@ -183,7 +197,7 @@ export default async function FichaAlumnoPage({ params }: { params: Promise<{ id
           <h2 className="text-lg font-semibold">Otros alumnos del mismo responsable</h2>
           <ul className="space-y-3">
             {hermanos.map((h) => (
-              <Relacionado key={h.id} actual={alumno} otro={h} />
+              <Relacionado key={h.id} actual={alumno} otro={h} editable={editable} />
             ))}
           </ul>
         </section>

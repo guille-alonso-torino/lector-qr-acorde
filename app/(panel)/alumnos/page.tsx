@@ -1,7 +1,8 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { exigirPagina } from "@/lib/auth-servidor";
-import { ALUMNOS_POR_PAGINA, listarAlumnos, resumenAlumnos, type InscripcionAlumno } from "@/lib/alumnos";
+import { ALUMNOS_POR_PAGINA, leerFiltroAlumnos, listarAlumnos, parametrosDeFiltro, resumenAlumnos, type InscripcionAlumno } from "@/lib/alumnos";
+import { puede } from "@/lib/permisos";
 
 export const dynamic = "force-dynamic";
 
@@ -28,26 +29,20 @@ function Inscripcion({ i }: { i: InscripcionAlumno }) {
 }
 
 export default async function AlumnosPage({ searchParams }: { searchParams: Promise<Params> }) {
-  await exigirPagina("alumnos");
+  const sesion = await exigirPagina("alumnos.ver");
   const sp = await searchParams;
-  const busqueda = uno(sp.q).trim().slice(0, 80);
-  const ciclo = /^\d{4}$/.test(uno(sp.ciclo)) ? Number(uno(sp.ciclo)) : null;
-  const soloRevisar = uno(sp.revisar) === "1";
-  const condicion = uno(sp.condicion) === "renueva" ? "renueva" : uno(sp.condicion) === "nuevo" ? "nuevo" : null;
+  const filtro = leerFiltroAlumnos((nombre) => uno(sp[nombre]));
+  const { busqueda, ciclo, condicion, soloRevisar } = filtro;
   const pagina = /^\d{1,4}$/.test(uno(sp.pagina)) ? Number(uno(sp.pagina)) : 1;
 
   const [resumen, { alumnos, total }] = await Promise.all([
     resumenAlumnos(),
-    listarAlumnos({ busqueda, ciclo, condicion, soloRevisar, pagina }),
+    listarAlumnos({ ...filtro, pagina }),
   ]);
   const paginas = Math.max(1, Math.ceil(total / ALUMNOS_POR_PAGINA));
 
   const enlace = (p: number) => {
-    const q = new URLSearchParams();
-    if (busqueda) q.set("q", busqueda);
-    if (ciclo) q.set("ciclo", String(ciclo));
-    if (condicion) q.set("condicion", condicion);
-    if (soloRevisar) q.set("revisar", "1");
+    const q = parametrosDeFiltro(filtro);
     if (p > 1) q.set("pagina", String(p));
     const s = q.toString();
     return s ? `/alumnos?${s}` : "/alumnos";
@@ -56,23 +51,47 @@ export default async function AlumnosPage({ searchParams }: { searchParams: Prom
   // Página fuera de rango (por ejemplo, un enlace viejo): volver a la primera.
   if (alumnos.length === 0 && pagina > 1) redirect(enlace(1));
 
+  const puedeImportar = puede(sesion, "alumnos.importar");
+  const parametros = parametrosDeFiltro(filtro);
+  const descarga = `/api/alumnos/exportar${parametros.size ? `?${parametros}` : ""}`;
+  const BOTON = "rounded-md border border-zinc-700 px-3 py-1.5 text-sm hover:bg-zinc-800";
+
   if (resumen.alumnos === 0) {
     return (
-      <div className="space-y-2">
+      <div className="space-y-3">
         <h1 className="text-xl font-semibold">Alumnos</h1>
         <p className="text-zinc-400">Todavía no hay alumnos cargados.</p>
+        {puedeImportar && (
+          <Link href="/alumnos/importar" className={`${BOTON} inline-block`}>
+            Importar desde una planilla
+          </Link>
+        )}
       </div>
     );
   }
 
   return (
     <div className="space-y-5">
-      <div>
-        <h1 className="text-xl font-semibold">Alumnos</h1>
-        <p className="text-sm text-zinc-400">
-          {resumen.alumnos} alumnos de {resumen.responsables} responsables
-          {resumen.revisar > 0 && <> · {resumen.revisar} para revisar</>}
-        </p>
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <div>
+          <h1 className="text-xl font-semibold">Alumnos</h1>
+          <p className="text-sm text-zinc-400">
+            {resumen.alumnos} alumnos de {resumen.responsables} responsables
+            {resumen.revisar > 0 && <> · {resumen.revisar} para revisar</>}
+          </p>
+        </div>
+        <div className="flex flex-wrap gap-2">
+          {puede(sesion, "alumnos.descargar") && (
+            <a href={descarga} download className={BOTON} title="Descarga los alumnos que cumplen la búsqueda y los filtros de abajo">
+              Descargar Excel
+            </a>
+          )}
+          {puedeImportar && (
+            <Link href="/alumnos/importar" className={BOTON}>
+              Importar
+            </Link>
+          )}
+        </div>
       </div>
 
       <form action="/alumnos" className="flex flex-wrap items-center gap-2 text-sm">

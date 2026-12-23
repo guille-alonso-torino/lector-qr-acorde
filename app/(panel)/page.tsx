@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { exigirPagina } from "@/lib/auth-servidor";
 import { inscripcionesPorCiclo, resumenAlumnos } from "@/lib/alumnos";
-import { puede } from "@/lib/permisos";
+import { puede, type Acceso } from "@/lib/permisos";
 import { totalesEntradas } from "@/lib/repo";
 import { listarUsuarios } from "@/lib/usuarios";
 
@@ -27,14 +27,16 @@ function Dato({ titulo, valor, href, destacar }: { titulo: string; valor: number
   );
 }
 
-function Seccion({ titulo, href, enlace, children }: { titulo: string; href: string; enlace: string; children: React.ReactNode }) {
+function Seccion({ titulo, href, enlace, children }: { titulo: string; href?: string; enlace: string; children: React.ReactNode }) {
   return (
     <section className="space-y-3">
       <div className="flex flex-wrap items-baseline justify-between gap-2">
         <h2 className="text-lg font-semibold">{titulo}</h2>
-        <Link href={href} className={ENLACE}>
-          {enlace} →
-        </Link>
+        {href && (
+          <Link href={href} className={ENLACE}>
+            {enlace} →
+          </Link>
+        )}
       </div>
       {children}
     </section>
@@ -106,22 +108,29 @@ async function Alumnos() {
   );
 }
 
-async function Entradas() {
-  const { emitidas, usadas } = await totalesEntradas();
+async function Entradas({ acceso }: { acceso: Acceso }) {
+  const verResumen = puede(acceso, "entradas.ver");
+  const totales = verResumen ? await totalesEntradas() : null;
   return (
-    <Seccion titulo="Entradas QR" href="/entradas" enlace="Ver detalle">
-      <div className="grid grid-cols-3 gap-3">
-        <Dato titulo="Emitidas" valor={emitidas} />
-        <Dato titulo="Usadas" valor={usadas} />
-        <Dato titulo="Pendientes" valor={emitidas - usadas} />
-      </div>
+    <Seccion titulo="Entradas QR" href={verResumen ? "/entradas" : undefined} enlace="Ver detalle">
+      {totales && (
+        <div className="grid grid-cols-3 gap-3">
+          <Dato titulo="Emitidas" valor={totales.emitidas} />
+          <Dato titulo="Usadas" valor={totales.usadas} />
+          <Dato titulo="Pendientes" valor={totales.emitidas - totales.usadas} />
+        </div>
+      )}
       <div className="flex flex-wrap gap-2">
-        <Link href="/leer" className={BOTON}>
-          Leer entradas
-        </Link>
-        <Link href="/generar" className={BOTON}>
-          Generar entradas
-        </Link>
+        {puede(acceso, "leer.ver") && (
+          <Link href="/leer" className={BOTON}>
+            Leer entradas
+          </Link>
+        )}
+        {puede(acceso, "generar.ver") && (
+          <Link href="/generar" className={BOTON}>
+            Generar entradas
+          </Link>
+        )}
       </div>
     </Seccion>
   );
@@ -131,7 +140,7 @@ async function Usuarios() {
   const usuarios = await listarUsuarios();
   const activos = usuarios.filter((u) => u.activo).length;
   return (
-    <Seccion titulo="Usuarios" href="/usuarios" enlace="Gestionar usuarios">
+    <Seccion titulo="Usuarios" href="/usuarios" enlace="Ver usuarios">
       <p className="text-sm text-zinc-400">
         {activos} {activos === 1 ? "usuario activo" : "usuarios activos"}
         {usuarios.length > activos && ` · ${usuarios.length - activos} desactivados`}
@@ -143,12 +152,20 @@ async function Usuarios() {
 /** Inicio: un resumen de cada módulo que el rol puede ver. */
 export default async function InicioPage() {
   const sesion = await exigirPagina();
+  const alumnos = puede(sesion, "alumnos.ver");
+  const entradas = puede(sesion, "entradas.ver") || puede(sesion, "generar.ver") || puede(sesion, "leer.ver");
+  const usuarios = puede(sesion, "usuarios.ver");
   return (
     <div className="space-y-10">
       <h1 className="text-xl font-semibold">Hola, {sesion.nombre}</h1>
-      {puede(sesion.rol, "alumnos") && <Alumnos />}
-      {puede(sesion.rol, "qr") && <Entradas />}
-      {puede(sesion.rol, "usuarios") && <Usuarios />}
+      {alumnos && <Alumnos />}
+      {entradas && <Entradas acceso={sesion} />}
+      {usuarios && <Usuarios />}
+      {!alumnos && !entradas && !usuarios && (
+        <p className="text-sm text-zinc-400">
+          Tu rol ({sesion.rolNombre}) todavía no tiene pantallas asignadas. Pedile a un administrador que te las habilite.
+        </p>
+      )}
     </div>
   );
 }
